@@ -45,7 +45,7 @@ The command writes pending to the first eligible row. Each run can update anothe
 
 Start one Uvicorn worker with SHEET_URL or SHEET_ID in .env and credentials.json in the project root or GOOGLE_CREDENTIALS_JSON in the environment. Set BROWSER_CHANNEL=chrome for installed Chrome or install Chromium with python -m playwright install chromium. Docker includes Chromium.
 
-The app checks Companies at startup and every minute when idle. A long run can delay the next check. Blank statuses become pending. Playwright collects the homepage title, URL, excerpt and timestamp once per company and website in PostgreSQL. Failed visits retry on the next check.
+The app checks Companies at startup and every minute when idle. A long run can delay the next check. Blank statuses become pending. Playwright collects the homepage title, URL, excerpt and timestamp once per company and website in PostgreSQL. If the website is unavailable, verified Wikipedia evidence can support a low-confidence assessment. If neither source is available, the status becomes check website. Correct the website and clear the status to retry. A missing website shows add website and resumes automatically once supplied.
 The second source is Wikipedia. The app checks the article title and links against the company name and domain. A missing match is recorded as null. Temporary API failures retry while a row remains pending. If Wikipedia is unavailable, a homepage alone can support an uncertain verdict.
 
 
@@ -65,7 +65,7 @@ Verified verdicts are saved in PostgreSQL under the verdict source. Failed judgm
 
 With PostgreSQL, Sheets and Ollama configured, start Uvicorn and open http://localhost:8000/docs. POST /run processes pending rows and reports how many were synced. A busy response means another poll or request holds the PostgreSQL lock. GET /results lists saved verdicts. Use GET /results?company=GitHub for an exact name match.
 
-Add companies in A and B. Leave C through H empty. The dashboard shows AI needs, processes and proposed solutions, ranked by priority and confidence. The pipeline writes done, fit, confidence, reasoning, source URLs and quotes, and a follow-up question in one batch. Keep the output columns reserved for the app. A failed Sheet write can retry from PostgreSQL.
+Add companies in A and B. Leave C through H empty. The dashboard refreshes every 15 seconds and shows AI needs, processes and proposed solutions, ranked by priority and confidence. The pipeline writes done, fit, confidence, reasoning, source URLs and quotes, and a follow-up question in one batch. Keep the output columns reserved for the app. A failed Sheet write can retry from PostgreSQL.
 
 Set the GitHub repository variable APP_URL to the deployed HTTPS base URL. The scheduled workflow calls POST /run every 15 minutes. The running app also checks every minute.
 

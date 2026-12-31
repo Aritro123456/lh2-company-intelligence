@@ -36,12 +36,12 @@ function render() {
     const card = element(main, 'article', '')
     element(card,'h2',company)
     element(card,'small',website)
-    element(card,'p',v.fit.replace('_',' ') + ' · Confidence ' + v.confidence + '/100')
+    element(card,'p',v.fit.replace('_',' ') + ' Â· Confidence ' + v.confidence + '/100')
     if (v.priority) {
       element(card,'strong',v.priority.toUpperCase() + ' priority')
       for (const [label, value] of [['Potential AI need',v.ai_need],['Business process',v.process],['Proposed solution',v.solution]]) {
         const paragraph = element(card,'p','')
-        element(paragraph,'b',label + ' · ')
+        element(paragraph,'b',label + ' Â· ')
         paragraph.append(value)
       }
     }
@@ -65,16 +65,19 @@ async function refresh() {
 byId('search').oninput = byId('filter').onchange = render
 byId('run').onclick = async () => {
   byId('run').disabled = true
-  statusLine.textContent = 'Checking the Sheet and processing companies…'
+  statusLine.textContent = 'Checking the Sheet and processing companiesâ€¦'
   try {
     const res = await fetch('/run',{method:'POST'})
     if (!res.ok) throw Error()
     const data = await res.json()
-    statusLine.textContent = data.status === 'busy' ? 'A run is already in progress.' : data.rows_synced + ' rows synced.'
+    statusLine.textContent = data.status === 'busy' ? 'A run is already in progress.' : data.rows_synced + ' rows synced. Check the Sheet for rows needing a website.'
     await refresh()
   } catch {statusLine.textContent = 'Could not complete the run. Check the service and try again.'}
   finally {byId('run').disabled = false}
 }
+setInterval(() => {
+  if (!byId('run').disabled) refresh().catch(() => statusLine.textContent = 'Results unavailable. Retrying…')
+}, 15000)
 refresh().catch(()=>statusLine.textContent='Could not load results.')
 </script>
 </html>

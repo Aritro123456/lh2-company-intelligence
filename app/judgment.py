@@ -127,7 +127,7 @@ def judge(company, sources):
 def judge_pending(db, pending):
     for company, website in pending:
         records = load_evidence(db, company, website)
-        if "priority" in records.get("verdict", {}) or "homepage" not in records:
+        if "priority" in records.get("verdict", {}) or not (records.get("homepage") or records.get("wikipedia")):
             continue
         sources = {key: item for key, item in records.items() if key != "verdict" and item and item["excerpt"]}
         if not sources:

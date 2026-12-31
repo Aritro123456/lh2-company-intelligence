@@ -11,3 +11,8 @@ def test_health(monkeypatch):
 
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
+
+def test_dashboard_is_readable():
+    response = TestClient(app).get("/")
+    assert response.status_code == 200
+    assert "Run pipeline" in response.text

@@ -51,10 +51,14 @@ def pickup(sheet):
     updates = []
     pending = []
     for number, row in enumerate(rows[1:], start=2):
-        if len(row) < 2 or not all(cell.strip() for cell in row[:2]):
+        if not row or not row[0].strip():
             continue
-        status = row[2] if len(row) > 2 else ""
-        if status == "":
+        status = row[2].strip() if len(row) > 2 else ""
+        if len(row) < 2 or not row[1].strip():
+            if status in ("", "pending"):
+                updates.append({"range": f"C{number}", "values": [["add website"]]})
+            continue
+        if status in ("", "add website"):
             updates.append({"range": f"C{number}", "values": [["pending"]]})
         elif status != "pending":
             continue
@@ -95,6 +99,8 @@ def sync_verdicts(sheet, db, pending):
         records = load_evidence(db, *key)
         verdict = records.get("verdict")
         if not verdict or "priority" not in verdict:
+            if not records.get("homepage") and not records.get("wikipedia"):
+                updates.append({"range": f"C{number}", "values": [["check website"]]})
             continue
         evidence = "\n".join(
             f'{records[item["source"]]["url"]} — {item["quote"]}'

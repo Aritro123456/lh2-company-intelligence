@@ -40,7 +40,20 @@ def test_pickup_all_new_rows_only():
     sheet.batch_update.assert_called_once_with([
         {"range": "C4", "values": [["pending"]]},
         {"range": "C5", "values": [["pending"]]},
+        {"range": "C6", "values": [["add website"]]},
     ])
     sheet.get.return_value[3:5] = [[*row, "pending"] for row in expected[1:]]
+    sheet.get.return_value[5] = ["E", "", "add website"]
     assert pickup(sheet) == expected
     assert sheet.batch_update.call_count == 1
+
+def test_missing_website_recovers_when_supplied():
+    from app.sheets import pickup
+
+    sheet = Mock()
+    sheet.get.return_value = [["company", "website", "status"], ["Example"]]
+    assert pickup(sheet) == []
+    sheet.batch_update.assert_called_once_with([{"range": "C2", "values": [["add website"]]}])
+    sheet.get.return_value[1] = ["Example", "example.com", "add website"]
+    assert pickup(sheet) == [("Example", "example.com")]
+    assert sheet.batch_update.call_args.args[0] == [{"range": "C2", "values": [["pending"]]}]
