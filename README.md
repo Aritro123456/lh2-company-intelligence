@@ -57,7 +57,7 @@ Set DATABASE_URL to a PostgreSQL connection string. The poller creates company_e
 
 Fit means a documented business problem could plausibly benefit from a specific AI service. The agent proposes a process, potential need, solution and outreach question. It uses uncertain for a hypothesis and not_fit for evidence against a useful opportunity.
 
-Run ollama serve and install the model with ollama pull qwen2.5:3b. The poller asks the model for a fit call, confidence from 0 to 100, exact quotes, reasoning and a follow-up question. It verifies quotes against stored excerpts. A single generic source or missing operational evidence caps confidence at 40. A cited business page with a recognizable process can support an uncertain verdict up to 65. A fit needs evidence of a gap. A single-source fit is capped at 70. High priority requires fit, at least two cited sources and confidence of 75 or more. Medium priority requires operational evidence and confidence of at least 50 for a potential opportunity. Other leads are low priority. These conservative keyword checks can miss valid opportunities. Confidence is a model estimate.
+Run ollama serve and install the model with ollama pull qwen2.5:3b. The poller asks the model for a fit call, confidence from 0 to 100, exact quotes, reasoning and a follow-up question. It verifies quotes against stored excerpts. A single generic source or missing operational evidence caps confidence at 40. A previously saved business page with a recognizable process can support an uncertain verdict up to 65. A fit needs evidence of a gap. A single-source fit is capped at 70. High priority requires fit, at least two cited sources and confidence of 75 or more. Medium priority requires operational evidence and confidence of at least 50 for a potential opportunity. Other leads are low priority. These conservative keyword checks can miss valid opportunities. Confidence is a model estimate.
 
 Verified verdicts are saved in PostgreSQL under the verdict source. Failed judgments retry on the next poll. Set OLLAMA_URL to a reachable model server when deploying.
 
@@ -65,14 +65,14 @@ Verified verdicts are saved in PostgreSQL under the verdict source. Failed judgm
 
 With PostgreSQL, Sheets and Ollama configured, start Uvicorn and open http://localhost:8000/docs. POST /run processes pending rows and reports how many were synced. A busy response means another poll or request holds the PostgreSQL lock. GET /results lists saved verdicts. Use GET /results?company=GitHub for an exact name match.
 
-Add companies in A and B. Optionally provide a public company report, newsroom article or operations page in I (business_source). Leave C through H and J through M empty. J through M receive priority, ai_need, process and solution. The dashboard ranks by priority and then confidence. The pipeline writes done, fit, confidence, reasoning, source URLs and quotes, and a follow-up question in one batch. Keep the output columns reserved for the app. A failed Sheet write can retry from PostgreSQL.
+Add companies in A and B. Leave C through H empty. The dashboard shows AI needs, processes and proposed solutions, ranked by priority and confidence. The pipeline writes done, fit, confidence, reasoning, source URLs and quotes, and a follow-up question in one batch. Keep the output columns reserved for the app. A failed Sheet write can retry from PostgreSQL.
 
 Set the GitHub repository variable APP_URL to the deployed HTTPS base URL. The scheduled workflow calls POST /run every 15 minutes. The running app also checks every minute.
 
 
 ## Architecture and tradeoffs
 
-Google Sheets → Playwright (homepage and optional business source) and Wikipedia → PostgreSQL → Ollama → PostgreSQL → Google Sheets.
+Google Sheets → Playwright (homepage) and Wikipedia → PostgreSQL → Ollama → PostgreSQL → Google Sheets.
 
 FastAPI serves the dashboard and API. The scheduled workflow and the local poller share one pipeline. A PostgreSQL advisory lock prevents overlapping runs. A failed homepage leaves that company pending for retry while other companies continue. Completed rows are skipped, and identical company and website pairs reuse saved evidence and verdicts.
 

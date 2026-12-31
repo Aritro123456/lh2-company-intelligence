@@ -112,17 +112,6 @@ def wikipedia(company, website):
     return None
 
 
-def business_sources(sheet, pending):
-    rows = sheet.get("A:I", value_render_option="FORMULA")
-    if not rows or rows[0][8:9] != ["business_source"]:
-        return {}
-    return {
-        tuple(cell.strip() for cell in row[:2]): row[8].strip()
-        for row in rows[1:] if len(row) > 8 and row[8].strip()
-        and tuple(cell.strip() for cell in row[:2]) in pending
-    }
-
-
 def enrich(pending, db, business_pages=None):
     business_pages = business_pages or {}
     missing = []
