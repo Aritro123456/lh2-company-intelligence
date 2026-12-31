@@ -3,6 +3,7 @@
 import json
 import logging
 import os
+import re
 from typing import Literal
 
 import requests
@@ -32,7 +33,8 @@ Quote exact short substrings from the excerpts. Prefer substantive text over nav
 Use both sources when relevant. Explain how the quotes support
 a specific automation opportunity or why they leave a gap. A product feature
 does not prove internal demand. Use uncertain if evidence is indirect or missing.
-Use not_fit only for evidence against a useful opportunity. Confidence is 0-100.
+Use not_fit only for explicit evidence that an internal workflow is already
+automated or has no recurring manual work. Missing evidence means uncertain. Confidence is 0-100.
 Ask one question that could change the decision. Return only the requested JSON."""
 
 
@@ -44,6 +46,19 @@ def validate(raw, sources):
         if not source or not item.quote.strip() or item.quote not in source["excerpt"]:
             raise ValueError("Unverified citation")
         cited.add(item.source)
+    # Product descriptions alone cannot establish a company's internal needs.
+    quotes = " ".join(item.quote for item in verdict.evidence)
+    internal = re.search(
+        r"\b(our (?:team|staff|employees|operations)|internal|employees|staff|back office)\b",
+        quotes, re.IGNORECASE,
+    )
+    workflow = re.search(
+        r"\b(manual(?:ly)?|approvals?|handoffs?|repetitive|recurring|data entry|paperwork|fully automated)\b",
+        quotes, re.IGNORECASE,
+    )
+    if not internal or not workflow:
+        verdict.fit = "uncertain"
+        verdict.confidence = min(verdict.confidence, 40)
     if len(cited) < 2:
         verdict.fit = "uncertain"
         verdict.confidence = min(verdict.confidence, 40)

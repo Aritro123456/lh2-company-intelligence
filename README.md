@@ -53,7 +53,7 @@ Set DATABASE_URL to a PostgreSQL connection string. The poller creates company_e
 
 Fit means the company has a recurring internal workflow where automation could reduce manual work, delays or handoffs. A fit verdict identifies a supported opportunity. A not_fit verdict requires evidence against a useful opportunity. Uncertain means the sources leave an important question open.
 
-Run ollama serve and install the model with ollama pull qwen2.5:3b. The poller asks the model for a fit call, confidence from 0 to 100, exact quotes, reasoning and a follow-up question. It verifies quotes against stored excerpts. One cited source forces uncertain and caps confidence at 40. Other uncertain verdicts are capped at 50. Confidence is a model estimate.
+Run ollama serve and install the model with ollama pull qwen2.5:3b. The poller asks the model for a fit call, confidence from 0 to 100, exact quotes, reasoning and a follow-up question. It verifies quotes against stored excerpts. One cited source or quotes lacking both an internal actor and a workflow indicator force uncertain and cap confidence at 40. This conservative keyword check can miss valid opportunities. Other uncertain verdicts are capped at 50. Confidence is a model estimate.
 
 Verified verdicts are saved in PostgreSQL under the verdict source. Failed judgments retry on the next poll. Set OLLAMA_URL to a reachable model server when deploying.
 
@@ -75,3 +75,4 @@ FastAPI serves the dashboard and API. The scheduled workflow and the local polle
 Playwright captures rendered content. Wikipedia offers independent context but often lacks operational details. PostgreSQL gives durable storage and unique keys. Local Qwen avoids paid API calls. For better judgments I would add public job listings and refresh old evidence on demand. The current cache uses exact company and website strings.
 
 The demo deployment uses Docker Desktop and a temporary Cloudflare Quick Tunnel. It requires the host, Ollama, PostgreSQL and the tunnel to stay online. If the tunnel restarts, update APP_URL. The dashboard and run endpoint are public for reviewers. Use a dedicated Sheet with public company data only.
+
