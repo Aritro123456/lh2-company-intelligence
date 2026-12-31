@@ -1,0 +1,77 @@
+# LH2 Company Intelligence
+
+The dashboard at / shows searchable verdicts and source links. The app exposes `GET /health` without credentials. The poller reads Sheets and stores public evidence in PostgreSQL.
+
+## Local setup
+
+Use Python 3.12 and PowerShell from the project root.
+
+```powershell
+python -m venv .venv
+.venv\Scripts\python -m pip install -e ".[test]"
+.venv\Scripts\python -m pytest
+.venv\Scripts\python -m uvicorn app.main:app --port 8000
+```
+
+## Docker
+
+Stop the local server before using the same port.
+
+```powershell
+docker build -t lh2-intelligence .
+docker run --rm -p 8000:8000 lh2-intelligence
+```
+
+Open [the health endpoint](http://localhost:8000/health) and expect `{"status":"ok"}`.
+
+Keep credentials outside Git. For a configured container supply SHEET_URL, GOOGLE_CREDENTIALS_JSON, DATABASE_URL and OLLAMA_URL as runtime environment variables. Use a database and model address reachable from the container. Leave BROWSER_CHANNEL unset to use bundled Chromium.
+
+## Google Sheets access check
+
+Enable the Sheets API and share the spreadsheet with the service account client_email as Editor. Name the tab Companies and set A1:C1 to company, website, status. Add a company and website with an empty status. Paste the full sharing link into SHEET_URL in a local .env copied from .env.example. In PowerShell run
+
+```powershell
+$env:GOOGLE_CREDENTIALS_JSON = Get-Content -Raw -LiteralPath "C:\path\service-account.json"
+.venv\Scripts\python -m app.sheets
+```
+
+The command writes pending to the first eligible row. Each run can update another row.
+
+## Automatic pickup
+
+Start one Uvicorn worker with SHEET_URL or SHEET_ID in .env and credentials.json in the project root or GOOGLE_CREDENTIALS_JSON in the environment. Set BROWSER_CHANNEL=chrome for installed Chrome or install Chromium with python -m playwright install chromium. Docker includes Chromium.
+
+The app checks Companies at startup and every minute when idle. A long run can delay the next check. Blank statuses become pending. Playwright collects the homepage title, URL, excerpt and timestamp once per company and website in PostgreSQL. Failed visits retry on the next check.
+The second source is Wikipedia. The app checks the article title and links against the company name and domain. A missing match is recorded as null. Temporary API failures retry while a row remains pending. If Wikipedia is unavailable, a homepage alone can support an uncertain verdict.
+
+
+## PostgreSQL
+
+Set DATABASE_URL to a PostgreSQL connection string. The poller creates company_evidence automatically. Each company, website and source has one record. For local PostgreSQL, set POSTGRES_PASSWORD in the shell, then run docker run -d --name lh2-postgres -e POSTGRES_PASSWORD -e POSTGRES_DB=lh2 -p 127.0.0.1:55432:5432 -v lh2-pgdata:/var/lib/postgresql/data postgres:16-alpine. Set DATABASE_URL to postgresql://postgres:YOUR_PASSWORD@127.0.0.1:55432/lh2. Restart with docker start lh2-postgres. For deployment use a reachable PostgreSQL instance.
+
+## Fit and judgment
+
+Fit means the company has a recurring internal workflow where automation could reduce manual work, delays or handoffs. A fit verdict identifies a supported opportunity. A not_fit verdict requires evidence against a useful opportunity. Uncertain means the sources leave an important question open.
+
+Run ollama serve and install the model with ollama pull qwen2.5:3b. The poller asks the model for a fit call, confidence from 0 to 100, exact quotes, reasoning and a follow-up question. It verifies quotes against stored excerpts. One cited source forces uncertain and caps confidence at 40. Other uncertain verdicts are capped at 50. Confidence is a model estimate.
+
+Verified verdicts are saved in PostgreSQL under the verdict source. Failed judgments retry on the next poll. Set OLLAMA_URL to a reachable model server when deploying.
+
+## Run and query
+
+With PostgreSQL, Sheets and Ollama configured, start Uvicorn and open http://localhost:8000/docs. POST /run processes pending rows and reports how many were synced. A busy response means another poll or request holds the PostgreSQL lock. GET /results lists saved verdicts. Use GET /results?company=GitHub for an exact name match.
+
+Add new companies in A and B. Leave C through H empty. The pipeline writes done, fit, confidence, reasoning, source URLs and quotes, and a follow-up question in one batch. Keep the output columns reserved for the app. A failed Sheet write can retry from PostgreSQL.
+
+Set the GitHub repository variable APP_URL to the deployed HTTPS base URL. The scheduled workflow calls POST /run every 15 minutes. The running app also checks every minute.
+
+
+## Architecture and tradeoffs
+
+Google Sheets → Playwright and Wikipedia → PostgreSQL → Ollama → PostgreSQL → Google Sheets.
+
+FastAPI serves the dashboard and API. The scheduled workflow and the local poller share one pipeline. A PostgreSQL advisory lock prevents overlapping runs. A failed homepage leaves that company pending for retry while other companies continue. Completed rows are skipped, and identical company and website pairs reuse saved evidence and verdicts.
+
+Playwright captures rendered content. Wikipedia offers independent context but often lacks operational details. PostgreSQL gives durable storage and unique keys. Local Qwen avoids paid API calls. For better judgments I would add public job listings and refresh old evidence on demand. The current cache uses exact company and website strings.
+
+The demo deployment uses Docker Desktop and a temporary Cloudflare Quick Tunnel. It requires the host, Ollama, PostgreSQL and the tunnel to stay online. If the tunnel restarts, update APP_URL. The dashboard and run endpoint are public for reviewers. Use a dedicated Sheet with public company data only.

@@ -1,0 +1,16 @@
+name: Run company intelligence
+on:
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+permissions: {}
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Trigger deployed pipeline
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+        run: |
+          test -n "$APP_URL"
+          curl --fail-with-body --silent --show-error --max-time 540 -X POST "${APP_URL%/}/run"

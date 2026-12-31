@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Company intelligence</title>
+<style>
+body{background:#f4f6f8;color:#183041;font:16px/1.55 system-ui;margin:5vh auto;padding:0 5%;max-width:960px}
+header,section{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header{justify-content:space-between}h1,h2{margin:0;letter-spacing:-.04em}
+button,input,select{font:inherit;padding:10px 15px;border-radius:7px;border:1px solid #b7c7ce;background:white}
+button{background:#075f57;color:white;cursor:pointer}button:disabled{opacity:.6}
+article{margin:18px 0;background:white;border:1px solid #dde5ea;border-radius:12px;padding:24px}
+small{color:#486371}a{color:#075f57}blockquote{margin:14px 0;padding-left:14px;border-left:3px solid #92b9b5}
+strong{color:#075f57}p{overflow-wrap:anywhere}input{flex:1;min-width:140px}
+</style>
+<header><h1>Company intelligence</h1><button id="run">Run pipeline</button></header>
+<p>Which companies could benefit from automating repetitive work, approvals or handoffs?</p>
+<section><input id="search" placeholder="Search companies" aria-label="Search companies"><select id="filter" aria-label="Filter by verdict"><option value="">All verdicts</option><option>fit</option><option>uncertain</option><option>not_fit</option></select><a href="/docs">API</a></section>
+<p id="status" role="status"></p><main id="results"></main>
+<script>
+const byId = id => document.getElementById(id)
+const statusLine = byId('status')
+let rows = []
+function element(parent, tag, text) {
+  const el = document.createElement(tag)
+  el.textContent = text
+  parent.append(el)
+  return el
+}
+function render() {
+  const main = byId('results')
+  main.replaceChildren()
+  for (const {company, website, verdict: v} of rows) {
+    if (!company.toLowerCase().includes(byId('search').value.toLowerCase())) continue
+    if (byId('filter').value && v.fit !== byId('filter').value) continue
+    const card = element(main, 'article', '')
+    element(card,'h2',company)
+    element(card,'small',website)
+    element(card,'p',v.fit.replace('_',' ') + ' · Confidence ' + v.confidence + '/100')
+    element(card,'p',v.reasoning)
+    for (const item of v.evidence) {
+      const quote = element(card,'blockquote',item.quote + ' ')
+      if (item.url && /^https?:\/\//.test(item.url)) {
+        element(quote,'a',item.source).href = item.url
+      } else element(quote,'small',item.source)
+    }
+    element(card,'strong',v.follow_up_question)
+  }
+  if (!main.children.length) element(main,'p','No matching verdicts.')
+}
+async function refresh() {
+  const res = await fetch('/results')
+  if (!res.ok) throw Error()
+  rows = await res.json()
+  render()
+}
+byId('search').oninput = byId('filter').onchange = render
+byId('run').onclick = async () => {
+  byId('run').disabled = true
+  statusLine.textContent = 'Checking the Sheet and processing companies…'
+  try {
+    const res = await fetch('/run',{method:'POST'})
+    if (!res.ok) throw Error()
+    const data = await res.json()
+    statusLine.textContent = data.status === 'busy' ? 'A run is already in progress.' : data.rows_synced + ' rows synced.'
+    await refresh()
+  } catch {statusLine.textContent = 'Could not complete the run. Check the service and try again.'}
+  finally {byId('run').disabled = false}
+}
+refresh().catch(()=>statusLine.textContent='Could not load results.')
+</script>
+</html>
