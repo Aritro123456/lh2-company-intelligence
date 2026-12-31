@@ -2,6 +2,10 @@
 
 The dashboard at / shows searchable verdicts and source links. The app exposes `GET /health` without credentials. The poller reads Sheets and stores public evidence in PostgreSQL.
 
+## Business problem
+
+AI service providers spend time researching which companies might need AI, which processes could benefit, what to offer, whom to contact first and what to ask. The agent turns public business evidence into a ranked sales research list. A proposed solution is a hypothesis for discovery. Public evidence alone cannot establish buying intent.
+
 ## Local setup
 
 Use Python 3.12 and PowerShell from the project root.
@@ -51,9 +55,9 @@ Set DATABASE_URL to a PostgreSQL connection string. The poller creates company_e
 
 ## Fit and judgment
 
-Fit means the company has a recurring internal workflow where automation could reduce manual work, delays or handoffs. A fit verdict identifies a supported opportunity. A not_fit verdict requires evidence against a useful opportunity. Uncertain means the sources leave an important question open.
+Fit means a documented business problem could plausibly benefit from a specific AI service. The agent proposes a process, potential need, solution and outreach question. It uses uncertain for a hypothesis and not_fit for evidence against a useful opportunity.
 
-Run ollama serve and install the model with ollama pull qwen2.5:3b. The poller asks the model for a fit call, confidence from 0 to 100, exact quotes, reasoning and a follow-up question. It verifies quotes against stored excerpts. One cited source or quotes lacking both an internal actor and a workflow indicator force uncertain and cap confidence at 40. This conservative keyword check can miss valid opportunities. Other uncertain verdicts are capped at 50. Confidence is a model estimate.
+Run ollama serve and install the model with ollama pull qwen2.5:3b. The poller asks the model for a fit call, confidence from 0 to 100, exact quotes, reasoning and a follow-up question. It verifies quotes against stored excerpts. A single generic source or missing operational evidence caps confidence at 40. A cited business page with a recognizable process can support an uncertain verdict up to 65. A fit needs evidence of a gap. A single-source fit is capped at 70. High priority requires fit, at least two cited sources and confidence of 75 or more. Medium priority requires operational evidence and confidence of at least 50 for a potential opportunity. Other leads are low priority. These conservative keyword checks can miss valid opportunities. Confidence is a model estimate.
 
 Verified verdicts are saved in PostgreSQL under the verdict source. Failed judgments retry on the next poll. Set OLLAMA_URL to a reachable model server when deploying.
 
@@ -61,18 +65,17 @@ Verified verdicts are saved in PostgreSQL under the verdict source. Failed judgm
 
 With PostgreSQL, Sheets and Ollama configured, start Uvicorn and open http://localhost:8000/docs. POST /run processes pending rows and reports how many were synced. A busy response means another poll or request holds the PostgreSQL lock. GET /results lists saved verdicts. Use GET /results?company=GitHub for an exact name match.
 
-Add new companies in A and B. Leave C through H empty. The pipeline writes done, fit, confidence, reasoning, source URLs and quotes, and a follow-up question in one batch. Keep the output columns reserved for the app. A failed Sheet write can retry from PostgreSQL.
+Add companies in A and B. Optionally provide a public company report, newsroom article or operations page in I (business_source). Leave C through H and J through M empty. J through M receive priority, ai_need, process and solution. The dashboard ranks by priority and then confidence. The pipeline writes done, fit, confidence, reasoning, source URLs and quotes, and a follow-up question in one batch. Keep the output columns reserved for the app. A failed Sheet write can retry from PostgreSQL.
 
 Set the GitHub repository variable APP_URL to the deployed HTTPS base URL. The scheduled workflow calls POST /run every 15 minutes. The running app also checks every minute.
 
 
 ## Architecture and tradeoffs
 
-Google Sheets → Playwright and Wikipedia → PostgreSQL → Ollama → PostgreSQL → Google Sheets.
+Google Sheets → Playwright (homepage and optional business source) and Wikipedia → PostgreSQL → Ollama → PostgreSQL → Google Sheets.
 
 FastAPI serves the dashboard and API. The scheduled workflow and the local poller share one pipeline. A PostgreSQL advisory lock prevents overlapping runs. A failed homepage leaves that company pending for retry while other companies continue. Completed rows are skipped, and identical company and website pairs reuse saved evidence and verdicts.
 
-Playwright captures rendered content. Wikipedia offers independent context but often lacks operational details. PostgreSQL gives durable storage and unique keys. Local Qwen avoids paid API calls. For better judgments I would add public job listings and refresh old evidence on demand. The current cache uses exact company and website strings.
+Playwright captures rendered content. Wikipedia offers independent context but often lacks operational details. PostgreSQL gives durable storage and unique keys. Local Qwen avoids paid API calls. For better judgments I would add independent industry reports and refresh old evidence on demand. The current cache uses exact company and website strings.
 
 The demo deployment uses Docker Desktop and a temporary Cloudflare Quick Tunnel. It requires the host, Ollama, PostgreSQL and the tunnel to stay online. If the tunnel restarts, update APP_URL. The dashboard and run endpoint are public for reviewers. Use a dedicated Sheet with public company data only.
-

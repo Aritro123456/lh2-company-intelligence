@@ -1,7 +1,7 @@
 """Run one pass with a PostgreSQL lock shared across workers."""
 
 from app.database import connect, initialize
-from app.enrichment import enrich
+from app.enrichment import business_sources, enrich
 from app.judgment import judge_pending
 from app.sheets import open_sheet, pickup, sync_verdicts
 
@@ -13,7 +13,7 @@ def run():
         initialize(db)
         sheet = open_sheet()
         pending = list(dict.fromkeys(pickup(sheet)))
-        enrich(pending, db)
+        enrich(pending, db, business_sources(sheet, pending))
         judge_pending(db, pending)
         synced = sync_verdicts(sheet, db, set(pending))
         return {"status": "finished", "companies": len(pending), "rows_synced": synced}

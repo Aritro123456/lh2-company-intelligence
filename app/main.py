@@ -77,7 +77,10 @@ def results(company: str | None = None):
             for citation in verdict["evidence"]:
                 citation["url"] = sources[citation["source"]]["url"]
             output.append({"company": name, "website": site, "verdict": verdict})
-        return output
+        rank = {"high": 0, "medium": 1, "low": 2}
+        return sorted(output, key=lambda row: (
+            rank.get(row["verdict"].get("priority"), 3), -row["verdict"]["confidence"]
+        ))
 
 
 @app.get("/", response_class=HTMLResponse, include_in_schema=False)

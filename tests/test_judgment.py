@@ -12,6 +12,9 @@ def test_single_source_and_invalid_quote():
         "fit": "fit",
         "confidence": 95,
         "evidence": [{"source": "homepage", "quote": quote}],
+        "ai_need": "Identify delayed cases",
+        "process": "Case review",
+        "solution": "Route cases for review",
         "reasoning": "Approval routing could shorten delays.",
         "follow_up_question": "How many approvals occur each week?",
     }
@@ -32,6 +35,9 @@ def test_product_features_do_not_prove_internal_needs():
         "fit": "not_fit",
         "confidence": 70,
         "evidence": [{"source": name, "quote": item["excerpt"]} for name, item in sources.items()],
+        "ai_need": "Identify delayed cases",
+        "process": "Case review",
+        "solution": "Route cases for review",
         "reasoning": "The products automate deployment.",
         "follow_up_question": "How are internal approvals handled?",
     }

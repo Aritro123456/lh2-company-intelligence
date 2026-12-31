@@ -3,6 +3,7 @@
 import logging
 import os
 import socket
+import re
 
 import requests
 from datetime import datetime, timezone
@@ -37,7 +38,7 @@ def filter_request(route):
     route.abort()
 
 
-def homepage(browser, website):
+def homepage(browser, website, business=False):
     url = website if "://" in website else "https://" + website
     if not public_url(url):
         raise ValueError("Expected a public website")
@@ -51,10 +52,21 @@ def homepage(browser, website):
         body = (content.first if content.count() else page.locator("body")).inner_text(timeout=5000)
         if not body.strip():
             raise ValueError("Empty homepage")
+        excerpt = " ".join(body.split())[:1200]
+        if business:
+            lines = [" ".join(line.split()) for line in body.splitlines()]
+            relevant = [line for line in lines if len(line) > 60 and re.search(
+                r"inventory|compliance|supply chain|servicing|fraud|underwriting|"
+                r"automation|automating|fulfillment|customer service|manual|data entry",
+                line, re.I,
+            )]
+            if not relevant:
+                raise ValueError("No business evidence")
+            excerpt = " ".join(relevant)[:2400]
         return {
             "url": page.url,
             "title": page.title(),
-            "excerpt": " ".join(body.split())[:1200],
+            "excerpt": excerpt,
             "collected_at": datetime.now(timezone.utc).isoformat(),
         }
     finally:
@@ -100,7 +112,19 @@ def wikipedia(company, website):
     return None
 
 
-def enrich(pending, db):
+def business_sources(sheet, pending):
+    rows = sheet.get("A:I", value_render_option="FORMULA")
+    if not rows or rows[0][8:9] != ["business_source"]:
+        return {}
+    return {
+        tuple(cell.strip() for cell in row[:2]): row[8].strip()
+        for row in rows[1:] if len(row) > 8 and row[8].strip()
+        and tuple(cell.strip() for cell in row[:2]) in pending
+    }
+
+
+def enrich(pending, db, business_pages=None):
+    business_pages = business_pages or {}
     missing = []
     for company, website in pending:
         evidence = load_evidence(db, company, website)
@@ -110,19 +134,22 @@ def enrich(pending, db):
             except (requests.RequestException, KeyError, ValueError) as error:
                 logger.warning("Wikipedia failed for %s (%s)", company, type(error).__name__)
         if "homepage" not in evidence:
-            missing.append((company, website))
+            missing.append((company, website, "homepage", website))
+        business_url = business_pages.get((company, website))
+        if business_url and "business" not in evidence:
+            missing.append((company, website, "business", business_url))
     if not missing:
         return
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(channel=os.getenv("BROWSER_CHANNEL"))
         try:
-            for company, website in missing:
+            for company, website, source, url in missing:
                 try:
-                    result = homepage(browser, website)
+                    result = homepage(browser, url, business=source == "business")
                 except Exception as error:
                     logger.warning("Enrichment failed for %s (%s)", company, type(error).__name__)
                     continue
-                save_evidence(db, company, website, "homepage", result)
-                logger.info("Collected homepage evidence for %s", company)
+                save_evidence(db, company, website, source, result)
+                logger.info("Collected %s evidence for %s", source, company)
         finally:
             browser.close()

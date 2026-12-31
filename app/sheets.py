@@ -77,24 +77,29 @@ OUTPUT = ["fit", "confidence", "reasoning", "evidence", "follow_up_question"]
 def sync_verdicts(sheet, db, pending):
     from app.database import load_evidence
 
-    rows = sheet.get("A:H", value_render_option="FORMULA")
+    rows = sheet.get("A:M", value_render_option="FORMULA")
     if not rows or rows[0][:3] != ["company", "website", "status"]:
         raise ValueError("Unexpected Companies headers")
-    if rows[0][3:] != OUTPUT and any(any(row[3:]) for row in rows):
+    if rows[0][3:8] != OUTPUT and any(any(row[3:8]) for row in rows):
         raise ValueError("Existing values in D:H need review")
     updates = []
-    if rows[0][3:] != OUTPUT:
+    if rows[0][3:8] != OUTPUT:
         updates.append({"range": "D1:H1", "values": [OUTPUT]})
+    fields = ["priority", "ai_need", "process", "solution"]
+    if rows[0][8:] != ["business_source", *fields]:
+        if any(any(row[8:]) for row in rows):
+            raise ValueError("Existing values in I:M need review")
+        updates.append({"range": "I1:M1", "values": [["business_source", *fields]]})
     count = 0
     for number, row in enumerate(rows[1:], 2):
         if len(row) < 3 or row[2] != "pending":
             continue
         key = (row[0].strip(), row[1].strip())
-        if key not in pending or any(row[3:]):
+        if key not in pending or any(row[3:8]) or any(row[9:]):
             continue
         records = load_evidence(db, *key)
         verdict = records.get("verdict")
-        if not verdict:
+        if not verdict or "priority" not in verdict:
             continue
         evidence = "\n".join(
             f'{records[item["source"]]["url"]} — {item["quote"]}'
@@ -103,6 +108,7 @@ def sync_verdicts(sheet, db, pending):
         values = ["done", verdict["fit"], verdict["confidence"], verdict["reasoning"],
                   evidence, verdict["follow_up_question"]]
         updates.append({"range": f"C{number}:H{number}", "values": [values]})
+        updates.append({"range": f"J{number}:M{number}", "values": [[verdict[k] for k in fields]]})
         count += 1
     if updates:
         sheet.batch_update(updates, value_input_option="RAW")
